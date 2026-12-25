@@ -1,0 +1,7 @@
+# Records of changes made to your own TV
+firefly-state.json
+firefly-state.tmp
+
+*.app/
+__pycache__/
+.DS_Store
