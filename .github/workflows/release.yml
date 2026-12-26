@@ -1,0 +1,17 @@
+# Pushing a tag such as v1.0 builds the app and attaches it to a draft release.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  mac-app:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - run: monitor/build.sh
+      - run: ditto -c -k --keepParent "monitor/Fire TV Monitor.app" Fire-TV-Monitor.zip
+      - run: gh release create "$GITHUB_REF_NAME" Fire-TV-Monitor.zip --draft --verify-tag --title "Fire TV Monitor ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

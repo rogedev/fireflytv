@@ -35,10 +35,24 @@ Turn ADB Debugging off again when you finish. The changes stay.
 
 ## Fire TV Monitor
 
-You need macOS 14 or later, Xcode, and `adb`:
+You need macOS 14 or later, on an Apple silicon or Intel Mac.
+
+1. Install `adb`, which the app uses to talk to the TV. With [Homebrew](https://brew.sh):
+
+   ```bash
+   brew install android-platform-tools
+   ```
+
+2. **[Download Fire TV Monitor](https://github.com/rogedev/fireflytv/releases/latest/download/Fire-TV-Monitor.zip)**,
+   unzip it and move the app to Applications.
+3. Open it. macOS blocks it the first time because the app is not notarized by Apple. Go to
+   **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+4. If macOS asks, let it find devices on your local network.
+
+The download is built by [GitHub Actions](.github/workflows/release.yml) from the code in this repository.
+To build it yourself instead, you need Xcode:
 
 ```bash
-brew install android-platform-tools
 git clone https://github.com/rogedev/fireflytv.git
 cd fireflytv
 monitor/build.sh
