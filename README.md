@@ -39,28 +39,36 @@ Turn ADB Debugging off again when you finish. The changes stay.
 
 You need macOS 14 or later, on an Apple silicon or Intel Mac.
 
-1. Install `adb`, which the app uses to talk to the TV. With [Homebrew](https://brew.sh):
+You build it yourself from this repository. That takes a few tools the first time:
+
+1. Install [Xcode](https://apps.apple.com/app/xcode/id497799835) and open it once. Apple's smaller command
+   line tools are not enough.
+2. Install `adb`, which the app uses to talk to the TV, and Java and the Android tools, which build the
+   launcher. With [Homebrew](https://brew.sh):
 
    ```bash
    brew install android-platform-tools
+   brew install --cask temurin android-commandlinetools
+   sdkmanager --sdk_root="$HOME/Library/Android/sdk" "build-tools/35.0.0" "platforms/android-35"
    ```
 
-2. **[Download Fire TV Monitor](https://github.com/rogedev/fireflytv/releases/latest/download/Fire-TV-Monitor.zip)**,
-   unzip it and move the app to Applications.
-3. Open it. macOS blocks it the first time because the app is not notarized by Apple. Go to
-   **System Settings → Privacy & Security**, scroll down and click **Open Anyway**.
+   The last one may ask you to accept Google's license. Skip it if you already have Android Studio's SDK.
+3. Get the code and build the app:
+
+   ```bash
+   git clone https://github.com/rogedev/fireflytv.git
+   cd fireflytv
+   monitor/build.sh
+   open "monitor/Fire TV Monitor.app"
+   ```
+
 4. If macOS asks, let it find devices on your local network.
 
-The download is built by [GitHub Actions](.github/workflows/release.yml) from the code in this repository.
-To build it yourself instead, you need Xcode, Java 11 or later and the Android SDK (build-tools and a
-platform):
+To update, run `git pull` and `monitor/build.sh` in the same folder. The first build creates
+`launcher/launcher.p12`, the key that signs your launcher. Keep it: with a different key, updating the
+launcher on the TV resets its favorites.
 
-```bash
-git clone https://github.com/rogedev/fireflytv.git
-cd fireflytv
-monitor/build.sh
-open "monitor/Fire TV Monitor.app"
-```
+What you see in the app:
 
 - **TVs** lists the Fire TVs on your Wi-Fi, including ones where ADB Debugging is still off.
 - **Clean Up** shows what can be turned off. Tracking, ads and tutorials are selected at first.

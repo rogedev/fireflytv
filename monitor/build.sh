@@ -3,6 +3,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 unset SDKROOT
+[ -d "$(xcode-select -p)/Platforms/MacOSX.platform" ] || {
+    echo "Building needs Xcode. If it is installed: sudo xcode-select -s /Applications/Xcode.app" >&2; exit 1; }
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 swiftc="xcrun --sdk macosx swiftc -swift-version 5 -parse-as-library"
 app="$tmp/Fire TV Monitor.app/Contents"; mkdir -p "$app/MacOS" "$app/Resources"
