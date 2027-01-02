@@ -138,6 +138,11 @@ struct ADB: Sendable, Identifiable {
             return out
         }
     }
+
+    /// Returns what adb printed, including when the TV refuses the app.
+    func install(_ apk: URL) async throws -> String {
+        try await offMain { try run(["-s", address, "install", "-r", apk.path], timeout: 120).1 }
+    }
 }
 
 let friendlyNames = [
@@ -147,7 +152,7 @@ let friendlyNames = [
     "com.spotify.tv.android": "Spotify", "com.calientetv": "Caliente TV",
     "tv.twitch.android.viewer": "Twitch", "com.univision.prendetv": "PrendeTV / ViX",
     "com.apple.atve.amazon.appletv": "Apple TV", "org.videolan.vlc": "VLC",
-    "com.amazon.tv.launcher": "Home screen", "com.amazon.venezia": "Amazon Appstore",
+    "com.amazon.tv.launcher": "Amazon home screen", "local.firefly.launcher": "Firefly Home", "com.amazon.venezia": "Amazon Appstore",
     "com.amazon.vizzini": "Alexa voice", "com.amazon.tv.alexaalerts": "Alexa alarms",
     "com.amazon.alexamediaplayer.runtime.ftv": "Alexa media player",
     "com.amazon.alexa.externalmediaplayer.fireos": "Alexa media player (external)",

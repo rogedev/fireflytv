@@ -65,6 +65,7 @@ struct CleanUpSheet: View {
     @State private var message: String?
 
     private var fixer: Fixer { Fixer(tv: adb) }
+    private let launcherFile = Bundle.main.url(forResource: "launcher", withExtension: "apk")
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -74,6 +75,18 @@ struct CleanUpSheet: View {
             }
             if let found {
                 Form {
+                    Section {
+                        HStack {
+                            Text(found.launcherOn ? "\(launcherName) is installed" : launcherName)
+                            Spacer()
+                            if let launcherFile {
+                                Button(found.launcherOn ? "Reinstall" : "Install Launcher") { run { try await install(launcherFile) } }
+                            }
+                        }
+                    } header: { Text("Home screen") } footer: {
+                        Text("Shows your apps without ads when you press Home. Amazon's home screen stays on the TV.")
+                            .foregroundStyle(.secondary)
+                    }
                     Section("Speed") {
                         Toggle(found.animationsOff ? "Animations are already off" : "Turn animations off", isOn: $animationsOff)
                             .disabled(found.animationsOff)
@@ -99,7 +112,7 @@ struct CleanUpSheet: View {
             HStack {
                 if let r = found?.record, !r.isEmpty {
                     Button("Undo All Changes") { run(undo) }
-                        .help("Turns \(r.disabled.count) apps back on and restores animations")
+                        .help("Turns \(r.disabled.count) apps back on, restores animations and removes \(launcherName)")
                 }
                 Spacer()
                 Button("Close") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -161,6 +174,13 @@ struct CleanUpSheet: View {
                                             clearCaches: clearCaches, to: found) { working = $0 }
         return refused.isEmpty ? "Done. Everything you chose was applied."
             : "Done, but Fire OS refused: \(refused.joined(separator: ", "))."
+    }
+
+    private func install(_ apk: URL) async throws -> String {
+        guard let found else { return "" }
+        let reset = try await fixer.installLauncher(apk, on: found) { working = $0 }
+        return "Done. \(launcherName) is on the TV now. Press Home on the remote to come back to it."
+            + (reset ? " Its favorites were reset." : "")
     }
 
     private func undo() async throws -> String {

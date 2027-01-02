@@ -3,6 +3,7 @@ import Foundation
 @main struct Tests {
     static func main() async throws {
         try await fixes()
+        try await launcher()
         func quick(_ busy: Int, _ idle: Int, free: Int = 479672) -> String {
             "MemTotal:        1582936 kB\r\nMemAvailable:     238392 kB\r\nSwapCached:  1652 kB\r\nSwapTotal:   520908 kB\r\nSwapFree:  \(free) kB\r\ncpu  \(busy) 0 0 \(idle) 0 0 0 0 0 0\r\n445.82 1220.39\r\n"
         }
@@ -25,7 +26,15 @@ final class FakeTV: Shell, @unchecked Sendable {
     var serial = "G0ABC123", maker = "Amazon"
     var off: Set<String> = [], refuse: Set<String> = [], settings: [String: String] = [:], log: [String] = []
     var dropAfter = Int.max
-    let installed: Set<String> = ["com.netflix.ninja", "com.example.keyboard"]
+    var installed: Set<String> = ["com.netflix.ninja", "com.example.keyboard"]
+    var overlay: Set<String> = [], signatureClash = false, refuseOverlay = false, stuck = false
+    @MainActor func install(_ apk: URL) async throws -> String {
+        log.append("install")
+        if log.count > dropAfter { throw TVError("Lost the connection to the TV.") }
+        if signatureClash, installed.contains(launcherPackage) { return "Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: signatures do not match]" }
+        installed.insert(launcherPackage)
+        return "Success"
+    }
     @MainActor func shell(_ command: String) async throws -> String {
         log.append(command)
         if log.count > dropAfter { throw TVError("Lost the connection to the TV.") }
@@ -37,6 +46,9 @@ final class FakeTV: Shell, @unchecked Sendable {
         case "pm list": return list(w.last == "-d" ? off : w.last == "-3" ? installed : installed.union(catalog.map(\.package)))
         case "pm disable-user": if !refuse.contains(w.last!) { off.insert(w.last!) }
         case "pm enable": off.remove(w.last!)
+        case "pm uninstall": if !stuck { installed.remove(w.last!); overlay.remove(w.last!) }
+        case "appops set": if !refuseOverlay { overlay.insert(w[2]) }
+        case "appops get": return overlay.contains(w[2]) ? "SYSTEM_ALERT_WINDOW: allow; time=+3s ago\r\n" : "No operations.\r\n"
         case "settings get":
             return w[3] == "default_input_method" ? "com.example.keyboard/.IME" : settings[w[3]] ?? "null"
         case "settings list": return settings.map { "\($0)=\($1)\r\n" }.joined() + "device_name=Mom's TV\r\n"
@@ -95,4 +107,62 @@ final class FakeTV: Shell, @unchecked Sendable {
     precondition(Set(catalog.map(\.package)).count == catalog.count)
     precondition(!catalog.contains { ["com.amazon.firebat", "com.amazon.avod", "com.amazon.tv.launcher"].contains($0.package) })
     precondition(neighbors(of: "10.0.5.7").count == 253 && neighbors(of: "bad").isEmpty)
+}
+
+@MainActor func launcher() async throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = RecordStore(folder: folder), quiet: @MainActor (String) -> Void = { _ in }
+    let apk = URL(filePath: "/launcher.apk")
+    func saved(_ serial: String) -> TVRecord { try! store.load(serial, name: "") }
+
+    // Installing, twice, then undoing leaves the TV as it was.
+    let tv = FakeTV(), fixer = Fixer(tv: tv, store: store), before = tv.installed
+    let seen = try await fixer.inspect()
+    precondition(!seen.launcherOn)
+    let reset = try await fixer.installLauncher(apk, on: seen, progress: quiet)
+    precondition(!reset && tv.overlay == [launcherPackage] && saved(tv.serial).launcher == true && !saved(tv.serial).isEmpty)
+    precondition(tv.log.contains { $0.hasPrefix("am start -n \(launcherPackage)/") })  // Home is not heard until it has been opened once
+    let after = try await fixer.inspect()
+    precondition(after.launcherOn && !after.available.contains { $0.package == launcherPackage })
+    let again = try await fixer.installLauncher(apk, on: after, progress: quiet)
+    precondition(!again)
+    let left = try await fixer.undo(after, progress: quiet)
+    precondition(left.isEmpty && tv.installed == before && tv.overlay.isEmpty && saved(tv.serial).isEmpty)
+    precondition(!tv.log.contains { $0.contains("com.amazon.tv.launcher") })
+
+    // One signed with another key is replaced, and says so.
+    tv.installed.insert(launcherPackage); tv.signatureClash = true
+    let replaced = try await fixer.installLauncher(apk, on: seen, progress: quiet)
+    precondition(replaced && tv.installed.contains(launcherPackage) && tv.overlay == [launcherPackage])
+    tv.signatureClash = false
+
+    // If it cannot be removed it stays on record for another try.
+    tv.stuck = true
+    let stuck = try await fixer.undo(seen, progress: quiet)
+    precondition(stuck == ["Firefly Home"] && saved(tv.serial).launcher == true)
+    tv.stuck = false
+    _ = try await fixer.undo(seen, progress: quiet)
+
+    // Without permission to draw over Amazon's screen it is not reported as working.
+    tv.refuseOverlay = true
+    let refused = try? await fixer.installLauncher(apk, on: seen, progress: quiet)
+    precondition(refused == nil && saved(tv.serial).launcher == true)
+    let half = try await fixer.inspect()
+    precondition(!half.launcherOn)
+    tv.refuseOverlay = false
+    _ = try await fixer.undo(seen, progress: quiet)
+
+    // Another TV at the same address is refused; losing the TV midway keeps the record.
+    let other = FakeTV(); other.serial = "G0OTHER"
+    let wrong = try? await Fixer(tv: other, store: store).installLauncher(apk, on: seen, progress: quiet)
+    precondition(wrong == nil && !other.installed.contains(launcherPackage) && saved("G0OTHER").isEmpty)
+    tv.dropAfter = tv.log.count + 2
+    let broken = try? await fixer.installLauncher(apk, on: seen, progress: quiet)
+    precondition(broken == nil && tv.installed.contains(launcherPackage) && saved(tv.serial).launcher == true)
+
+    // Records from before the launcher existed still load.
+    let old = Data(#"{"name":"TV","disabled":["com.amazon.cloud9"],"settings":{}}"#.utf8)
+    let record = try JSONDecoder().decode(TVRecord.self, from: old)
+    precondition(record.launcher == nil && !record.isEmpty)
 }

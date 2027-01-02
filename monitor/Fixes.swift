@@ -2,6 +2,7 @@ import Foundation
 
 protocol Shell: Sendable {
     func shell(_ command: String) async throws -> String
+    func install(_ apk: URL) async throws -> String
 }
 extension ADB: Shell {}
 
@@ -55,6 +56,8 @@ let catalog: [Fix] = [
     items.map { Fix(package: $0.0, title: $0.1, group: group) }
 }
 
+let launcherPackage = "local.firefly.launcher", launcherName = "Firefly Home"
+
 let animationKeys = ["window_animation_scale", "transition_animation_scale", "animator_duration_scale"]
 
 /// What this app changed on one TV, so it can be undone.
@@ -62,7 +65,8 @@ struct TVRecord: Codable, Equatable {
     var name: String
     var disabled: [String] = []
     var settings: [String: String] = [:]
-    var isEmpty: Bool { disabled.isEmpty && settings.isEmpty }
+    var launcher: Bool?  // optional, so records from before the launcher existed still load
+    var isEmpty: Bool { disabled.isEmpty && settings.isEmpty && launcher != true }
 }
 
 /// One file per TV, named by serial number: addresses repeat from house to house.
@@ -89,6 +93,7 @@ struct Inspection {
     let serial, name, model, version: String
     let available: [Fix]
     let animationsOff: Bool
+    let launcherOn: Bool
     var record: TVRecord
 }
 
@@ -147,13 +152,14 @@ struct Fixer {
         let keyboard = try await keyboardNow.split(separator: "/").first.map(String.init)
         let name = settings["device_name"] ?? model
         let known = catalog.filter { all.contains($0.package) && !off.contains($0.package) }
-        let others = installed.subtracting(off).subtracting(catalog.map(\.package)).filter { $0 != keyboard }
+        let others = installed.subtracting(off).subtracting(catalog.map(\.package)).filter { $0 != keyboard && $0 != launcherPackage }
             .map { Fix(package: $0, title: friendlyNames[$0] ?? $0, group: .installed) }
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
         let animationsOff = animationKeys.allSatisfy { settings[$0] == "0" }
+        let launcherOn = all.contains(launcherPackage) ? try await launcherAllowed() : false
         return Inspection(serial: id, name: name, model: model,
                           version: try await read("getprop ro.build.version.name"),
-                          available: known + others, animationsOff: animationsOff,
+                          available: known + others, animationsOff: animationsOff, launcherOn: launcherOn,
                           record: try store.load(id, name: name))
     }
 
@@ -193,10 +199,47 @@ struct Fixer {
         return refused.map(\.title)
     }
 
+    /// Whether the launcher may draw over Amazon's home screen, which it needs to answer the Home button.
+    private func launcherAllowed() async throws -> Bool {
+        try await read("appops get \(launcherPackage) SYSTEM_ALERT_WINDOW").contains("SYSTEM_ALERT_WINDOW: allow")
+    }
+
+    /// Returns true if an older copy had to be removed first, which resets its favorites.
+    func installLauncher(_ apk: URL, on found: Inspection, progress: @MainActor (String) -> Void) async throws -> Bool {
+        try await confirm(found.serial)
+        var record = try store.load(found.serial, name: found.name)
+        record.launcher = true
+        try store.save(record, for: found.serial)
+        await progress("Installing \(launcherName)")
+        var output = try await tv.install(apk)
+        let replaced = output.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE")
+        if replaced {
+            try await attempt("pm uninstall \(launcherPackage)")
+            output = try await tv.install(apk)
+        }
+        guard output.contains("Success"), try await packages("").contains(launcherPackage) else {
+            throw TVError("The TV refused to install \(launcherName): \(output.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+        await progress("Setting up the Home button")
+        try await attempt("appops set \(launcherPackage) SYSTEM_ALERT_WINDOW allow")
+        guard try await launcherAllowed() else {
+            throw TVError("Fire OS refused to let \(launcherName) answer the Home button. You can still open it from your apps.")
+        }
+        // Android tells an app nothing, including Home presses, until it has been opened once.
+        try await attempt("am start -n \(launcherPackage)/.HomeActivity")
+        return replaced
+    }
+
     /// Returns what could not be put back; those stay recorded for another try.
     func undo(_ found: Inspection, progress: @MainActor (String) -> Void) async throws -> [String] {
         try await confirm(found.serial)
         var record = try store.load(found.serial, name: found.name)
+        if record.launcher == true {
+            await progress("Removing \(launcherName)")
+            try await attempt("pm uninstall \(launcherPackage)")
+            if try await !packages("").contains(launcherPackage) { record.launcher = nil }
+            try store.save(record, for: found.serial)
+        }
         for (i, package) in record.disabled.enumerated() {
             await progress("Turning back on \(i + 1) of \(record.disabled.count)")
             try await attempt("pm enable \(package)")
@@ -210,6 +253,6 @@ struct Fixer {
             if try await read("settings get global \(key)") == old { record.settings[key] = nil }
         }
         try store.save(record, for: found.serial)
-        return record.disabled + record.settings.keys.sorted()
+        return (record.launcher == true ? [launcherName] : []) + record.disabled + record.settings.keys.sorted()
     }
 }
