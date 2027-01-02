@@ -41,6 +41,7 @@ final class Home {
     }
 
     void homePressed() {
+        if (!model.pressedByViewer(SystemClock.uptimeMillis())) return;
         main.removeCallbacksAndMessages(null);
         model.home();
         refresh();
@@ -63,7 +64,9 @@ final class Home {
 
     private void takeOver() {
         context.startActivity(new Intent(context, HomeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
-        if (model.opening() != null) launch();
+        if (model.opening() == null) return;
+        launch();
+        main.postDelayed(hide, 500);  // HomeActivity may never draw, with the app already over it
     }
 
     /** Called when HomeActivity has drawn, or when time is up. */
@@ -83,6 +86,7 @@ final class Home {
                     main.removeCallbacks(takeOver);
                     hide();
                 } else {
+                    model.openingAmazon(SystemClock.uptimeMillis());
                     start(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage("com.amazon.tv.launcher"));
                 }
                 break;

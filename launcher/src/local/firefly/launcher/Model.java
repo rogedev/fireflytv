@@ -20,6 +20,7 @@ public final class Model {
     private int focus, menuFocus, version;
     private List<String> menu = new ArrayList<>();
     private App opening;
+    private long ignoreUntil = Long.MIN_VALUE;
 
     public boolean all() { return all; }
     /** The first reading of the TV's apps has not finished. */
@@ -72,6 +73,16 @@ public final class Model {
         opening = null;
         closeMenu();
         version++;
+    }
+
+    /** Opening Amazon's home screen makes it announce a Home press, which must not bring the grid back. */
+    public void openingAmazon(long now) { ignoreUntil = now + 3000; }
+
+    /** Whether an announced Home press came from the viewer, not from openingAmazon. */
+    public boolean pressedByViewer(long now) {
+        boolean ours = now <= ignoreUntil;
+        ignoreUntil = Long.MIN_VALUE;
+        return !ours;
     }
 
     public void opened() {

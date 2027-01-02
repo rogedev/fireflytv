@@ -23,7 +23,7 @@ final class Apps {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Map<String, Art> art = new HashMap<>();
-    private final Set<String> loading = new HashSet<>();
+    private final Map<String, List<Runnable>> waiting = new HashMap<>();
 
     Apps(Context context) {
         this.context = context;
@@ -82,16 +82,23 @@ final class Apps {
     /** The app's picture, or null while it loads; `ready` then runs. */
     Art art(String pkg, int width, int height, Runnable ready) {
         Art have = art.get(pkg);
-        if (have == null && loading.add(pkg)) worker.execute(() -> {
+        if (have != null) return have;
+        List<Runnable> others = waiting.get(pkg);
+        if (others != null) {
+            others.add(ready);
+            return null;
+        }
+        waiting.put(pkg, new ArrayList<>(Collections.singletonList(ready)));
+        worker.execute(() -> {
             Art loaded = draw(pkg, width, height);
             main.post(() -> {
-                loading.remove(pkg);
+                List<Runnable> all = waiting.remove(pkg);
                 if (loaded == null) return;
                 art.put(pkg, loaded);
-                ready.run();
+                for (Runnable one : all) one.run();
             });
         });
-        return have;
+        return null;
     }
 
     private Art draw(String pkg, int width, int height) {

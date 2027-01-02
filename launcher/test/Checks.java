@@ -23,7 +23,7 @@ public class Checks {
     static Action press(Model m, Key... keys) { Action a = Action.NONE; for (Key k : keys) a = m.key(k); return a; }
 
     public static void main(String[] args) {
-        favorites(); moving(); holding(); allApps(); opening(); changes();
+        favorites(); moving(); holding(); allApps(); opening(); changes(); amazonHome();
         System.out.println("all checks passed");
     }
 
@@ -120,5 +120,16 @@ public class Checks {
         Model r = model(3); press(r, Key.HOLD, Key.OK, Key.RIGHT);
         r.load(apps("a", "b", "c", "d", "e", "f", "g", "h", "i"), List.of("a", "b", "c"));
         same(r.favorites(), List.of("b", "a", "c")); check(r.moving());
+    }
+
+    static void amazonHome() {
+        // Opening Amazon's home makes it announce a Home press. That one is not the viewer's.
+        Model m = model(2);
+        check(m.pressedByViewer(1000));
+        m.openingAmazon(2000);
+        check(!m.pressedByViewer(2050));
+        check(m.pressedByViewer(2100));                      // only one is ignored
+        m.openingAmazon(5000);
+        check(m.pressedByViewer(8001));                      // it never came: a later press is real
     }
 }

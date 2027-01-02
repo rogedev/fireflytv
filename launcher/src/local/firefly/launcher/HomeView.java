@@ -11,7 +11,7 @@ import java.util.*;
 /** Draws the model and turns the remote's buttons into its keys. */
 final class HomeView extends FrameLayout {
     private static final int BACKGROUND = 0xff101418, SURFACE = 0xff232b33, TEXT = Color.WHITE, QUIET = 0xffb4bec8, ACCENT = 0xffffc94d;
-    private static final int EDGE = 48, GAP = 16, RING = 4;
+    private static final int SIDE = 56, EDGE = 24, GAP = 12, RING = 3;  // three rows and the buttons fit in 540 dp
     private final Home home;
     private final Model model;
     private final int tileWidth, tileHeight;
@@ -26,7 +26,7 @@ final class HomeView extends FrameLayout {
         this.home = home;
         model = home.model;
         int width = getResources().getDisplayMetrics().widthPixels;
-        tileWidth = (width - 2 * dp(EDGE) - (Model.COLUMNS - 1) * dp(GAP)) / Model.COLUMNS;
+        tileWidth = (width - 2 * dp(SIDE) - (Model.COLUMNS - 1) * dp(GAP)) / Model.COLUMNS;
         tileHeight = tileWidth * 9 / 16;
         setBackgroundColor(BACKGROUND);
         setFocusableInTouchMode(true);
@@ -87,9 +87,9 @@ final class HomeView extends FrameLayout {
 
         LinearLayout column = new LinearLayout(getContext());
         column.setOrientation(LinearLayout.VERTICAL);
-        column.setPadding(dp(EDGE), dp(EDGE), dp(EDGE), dp(EDGE));
+        column.setPadding(dp(SIDE), dp(EDGE), dp(SIDE), dp(EDGE));
         column.setClipToPadding(false);
-        column.addView(header(), new LinearLayout.LayoutParams(-1, dp(64)));
+        column.addView(header(), new LinearLayout.LayoutParams(-1, dp(46)));
         List<App> tiles = model.shown();
         for (int start = 0; start < tiles.size(); start += Model.COLUMNS) {
             LinearLayout row = new LinearLayout(getContext());
@@ -112,12 +112,12 @@ final class HomeView extends FrameLayout {
                 button.setGravity(Gravity.CENTER);
                 button.setPadding(dp(24), 0, dp(24), 0);
                 button.setBackground(box(SURFACE));
-                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, dp(52));
+                LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-2, dp(48));
                 size.rightMargin = dp(GAP);
                 row.addView(target(button), size);
             }
             LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(-1, -2);
-            place.topMargin = dp(GAP);
+            place.topMargin = dp(4);
             column.addView(row, place);
         }
         scroll = new ScrollView(getContext());
@@ -151,15 +151,23 @@ final class HomeView extends FrameLayout {
     private View tile(App app) {
         FrameLayout tile = new FrameLayout(getContext());
         tile.setBackground(box(SURFACE));
+        tile.setClipToOutline(true);
         tile.setContentDescription(app.label);
-        Apps.Art art = home.apps.art(app.pkg, tileWidth, tileHeight, () -> { drawn = -1; render(); });
+        fill(tile, app);
+        return tile;
+    }
+
+    /** The app's picture, or its name until the picture has loaded. */
+    private void fill(FrameLayout tile, App app) {
+        tile.removeAllViews();
+        Apps.Art art = home.apps.art(app.pkg, tileWidth, tileHeight, () -> fill(tile, app));
         if (art != null) {
             ImageView picture = new ImageView(getContext());
             picture.setImageBitmap(art.bitmap);
             LayoutParams place = art.banner ? new LayoutParams(-1, -1) : new LayoutParams(-2, -2, Gravity.CENTER_HORIZONTAL | Gravity.TOP);
             if (!art.banner) place.topMargin = dp(12);
             tile.addView(picture, place);
-            if (art.banner) return tile;
+            if (art.banner) return;
         }
         TextView name = text(app.label, 18, TEXT);
         name.setGravity(Gravity.CENTER);
@@ -167,7 +175,6 @@ final class HomeView extends FrameLayout {
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(dp(12), 0, dp(12), dp(art == null ? 0 : 8));
         tile.addView(name, new LayoutParams(-1, -2, art == null ? Gravity.CENTER : Gravity.BOTTOM));
-        return tile;
     }
 
     private View menu() {
@@ -225,13 +232,18 @@ final class HomeView extends FrameLayout {
         return box;
     }
 
-    /** A border that shows only on the focused view. */
+    /** A border that shows only on the focused view. The dark line inside keeps it visible on white pictures. */
     private Drawable ring(int color) {
-        GradientDrawable line = new GradientDrawable();
-        line.setStroke(dp(RING), color);
-        line.setCornerRadius(dp(6));
+        LayerDrawable lines = new LayerDrawable(new Drawable[] {line(BACKGROUND, 2 * RING), line(color, RING)});
         StateListDrawable ring = new StateListDrawable();
-        ring.addState(new int[] {android.R.attr.state_focused}, line);
+        ring.addState(new int[] {android.R.attr.state_focused}, lines);
         return ring;
+    }
+
+    private Drawable line(int color, int width) {
+        GradientDrawable line = new GradientDrawable();
+        line.setStroke(dp(width), color);
+        line.setCornerRadius(dp(6));
+        return line;
     }
 }
