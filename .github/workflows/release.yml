@@ -10,7 +10,15 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
+      # Android only installs an update signed with the same key, so every release must use this one.
+      - run: |
+          [ -n "$KEY" ] || { echo "Add the LAUNCHER_KEYSTORE_BASE64 secret first"; exit 1; }
+          echo "$KEY" | base64 --decode > "$RUNNER_TEMP/launcher.p12"
+        env:
+          KEY: ${{ secrets.LAUNCHER_KEYSTORE_BASE64 }}
       - run: monitor/build.sh
+        env:
+          LAUNCHER_KEYSTORE: ${{ runner.temp }}/launcher.p12
       - run: ditto -c -k --keepParent "monitor/Fire TV Monitor.app" Fire-TV-Monitor.zip
       - run: gh release create "$GITHUB_REF_NAME" Fire-TV-Monitor.zip --draft --verify-tag --title "Fire TV Monitor ${GITHUB_REF_NAME#v}" --generate-notes
         env:
