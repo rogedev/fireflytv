@@ -53,6 +53,7 @@ final class Apps {
     private List<String> favorites(List<App> apps) {
         String lines = saved.getString("favorites", null);
         if (lines != null) return Arrays.asList(lines.split("\n"));
+        if (apps.isEmpty()) return new ArrayList<>();  // not read properly yet: choose next time
         List<String> first = Favorites.firstRun(apps);
         save(first);
         return first;

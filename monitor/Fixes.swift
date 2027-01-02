@@ -93,7 +93,7 @@ struct Inspection {
     let serial, name, model, version: String
     let available: [Fix]
     let animationsOff: Bool
-    let launcherOn: Bool
+    let launcherInstalled, launcherOn: Bool
     var record: TVRecord
 }
 
@@ -159,7 +159,7 @@ struct Fixer {
         let launcherOn = all.contains(launcherPackage) ? try await launcherAllowed() : false
         return Inspection(serial: id, name: name, model: model,
                           version: try await read("getprop ro.build.version.name"),
-                          available: known + others, animationsOff: animationsOff, launcherOn: launcherOn,
+                          available: known + others, animationsOff: animationsOff, launcherInstalled: all.contains(launcherPackage), launcherOn: launcherOn,
                           record: try store.load(id, name: name))
     }
 
@@ -226,8 +226,21 @@ struct Fixer {
             throw TVError("Fire OS refused to let \(launcherName) answer the Home button. You can still open it from your apps.")
         }
         // Android tells an app nothing, including Home presses, until it has been opened once.
-        try await attempt("am start -n \(launcherPackage)/.HomeActivity")
+        if try await attempt("am start -n \(launcherPackage)/.HomeActivity").contains("Error") {
+            throw TVError("\(launcherName) is installed but didn't open. Open it once from your apps on the TV, or try again.")
+        }
         return replaced
+    }
+
+    /// Removes only the launcher. Returns false if it is still there.
+    func removeLauncher(from found: Inspection) async throws -> Bool {
+        try await confirm(found.serial)
+        try await attempt("pm uninstall \(launcherPackage)")
+        guard try await !packages("").contains(launcherPackage) else { return false }
+        var record = try store.load(found.serial, name: found.name)
+        record.launcher = nil
+        try store.save(record, for: found.serial)
+        return true
     }
 
     /// Returns what could not be put back; those stay recorded for another try.
@@ -236,9 +249,7 @@ struct Fixer {
         var record = try store.load(found.serial, name: found.name)
         if record.launcher == true {
             await progress("Removing \(launcherName)")
-            try await attempt("pm uninstall \(launcherPackage)")
-            if try await !packages("").contains(launcherPackage) { record.launcher = nil }
-            try store.save(record, for: found.serial)
+            if try await removeLauncher(from: found) { record.launcher = nil }
         }
         for (i, package) in record.disabled.enumerated() {
             await progress("Turning back on \(i + 1) of \(record.disabled.count)")

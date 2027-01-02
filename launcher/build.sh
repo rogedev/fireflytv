@@ -26,10 +26,13 @@ zip -qj "$tmp/launcher.apk" "$tmp/classes.dex"
 
 # Android only installs an update signed with the same key, so keep this file.
 key=${LAUNCHER_KEYSTORE:-$PWD/launcher.p12}
-[ -f "$key" ] || keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass firefly -alias launcher \
-    -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Firefly Home" 2>/dev/null
-"$tools/apksigner" sign --ks "$key" --ks-pass pass:firefly "$tmp/aligned.apk" 2>/dev/null
-"$tools/apksigner" verify "$tmp/aligned.apk" 2>/dev/null
+if [ ! -f "$key" ]; then
+    [ -z "${LAUNCHER_KEYSTORE:-}" ] || { echo "No signing key at $key" >&2; exit 1; }
+    keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass firefly -alias launcher \
+        -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Firefly Home" 2>/dev/null
+fi
+"$tools/apksigner" sign --ks "$key" --ks-pass pass:firefly "$tmp/aligned.apk"
+"$tools/apksigner" verify "$tmp/aligned.apk"
 if "$tools/aapt2" dump permissions "$tmp/aligned.apk" | grep -q INTERNET; then
     echo "The launcher must not ask for internet access." >&2; exit 1; fi
 mv "$tmp/aligned.apk" launcher.apk

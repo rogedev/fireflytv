@@ -27,7 +27,7 @@ final class FakeTV: Shell, @unchecked Sendable {
     var off: Set<String> = [], refuse: Set<String> = [], settings: [String: String] = [:], log: [String] = []
     var dropAfter = Int.max
     var installed: Set<String> = ["com.netflix.ninja", "com.example.keyboard"]
-    var overlay: Set<String> = [], signatureClash = false, refuseOverlay = false, stuck = false
+    var overlay: Set<String> = [], signatureClash = false, refuseOverlay = false, stuck = false, wontOpen = false
     @MainActor func install(_ apk: URL) async throws -> String {
         log.append("install")
         if log.count > dropAfter { throw TVError("Lost the connection to the TV.") }
@@ -47,6 +47,7 @@ final class FakeTV: Shell, @unchecked Sendable {
         case "pm disable-user": if !refuse.contains(w.last!) { off.insert(w.last!) }
         case "pm enable": off.remove(w.last!)
         case "pm uninstall": if !stuck { installed.remove(w.last!); overlay.remove(w.last!) }
+        case "am start": return wontOpen ? "Error: Activity class does not exist." : "Starting: Intent"
         case "appops set": if !refuseOverlay { overlay.insert(w[2]) }
         case "appops get": return overlay.contains(w[2]) ? "SYSTEM_ALERT_WINDOW: allow; time=+3s ago\r\n" : "No operations.\r\n"
         case "settings get":
@@ -151,6 +152,23 @@ final class FakeTV: Shell, @unchecked Sendable {
     let half = try await fixer.inspect()
     precondition(!half.launcherOn)
     tv.refuseOverlay = false
+    _ = try await fixer.undo(seen, progress: quiet)
+
+    // It hears nothing until it has been opened, so failing to open is a failure.
+    tv.wontOpen = true
+    let unopened = try? await fixer.installLauncher(apk, on: seen, progress: quiet)
+    precondition(unopened == nil)
+    tv.wontOpen = false
+
+    // Removing only the launcher leaves the cleanup alone, and works without a record.
+    _ = try await fixer.apply(seen.available.filter { $0.package == "com.amazon.cloud9" }, animationsOff: false, clearCaches: false, to: seen, progress: quiet)
+    _ = try await fixer.installLauncher(apk, on: seen, progress: quiet)
+    let removed = try await fixer.removeLauncher(from: seen)
+    precondition(removed && !tv.installed.contains(launcherPackage) && tv.off == ["com.amazon.cloud9"])
+    precondition(saved(tv.serial).launcher == nil && saved(tv.serial).disabled == ["com.amazon.cloud9"])
+    tv.installed.insert(launcherPackage)
+    let unrecorded = try await fixer.removeLauncher(from: seen)
+    precondition(unrecorded && !tv.installed.contains(launcherPackage))
     _ = try await fixer.undo(seen, progress: quiet)
 
     // Another TV at the same address is refused; losing the TV midway keeps the record.

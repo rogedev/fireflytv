@@ -79,6 +79,7 @@ struct CleanUpSheet: View {
                         HStack {
                             Text(found.launcherOn ? "\(launcherName) is installed" : launcherName)
                             Spacer()
+                            if found.launcherInstalled { Button("Remove") { run(removeLauncher) } }
                             if let launcherFile {
                                 Button(found.launcherOn ? "Reinstall" : "Install Launcher") { run { try await install(launcherFile) } }
                             }
@@ -181,6 +182,13 @@ struct CleanUpSheet: View {
         let reset = try await fixer.installLauncher(apk, on: found) { working = $0 }
         return "Done. \(launcherName) is on the TV now. Press Home on the remote to come back to it."
             + (reset ? " Its favorites were reset." : "")
+    }
+
+    private func removeLauncher() async throws -> String {
+        guard let found else { return "" }
+        working = "Removing \(launcherName)"
+        return try await fixer.removeLauncher(from: found) ? "\(launcherName) is removed. Home shows Amazon's screen again."
+            : "The TV refused to remove \(launcherName)."
     }
 
     private func undo() async throws -> String {

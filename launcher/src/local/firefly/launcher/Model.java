@@ -8,7 +8,7 @@ import java.util.*;
  */
 public final class Model {
     public enum Key { LEFT, RIGHT, UP, DOWN, OK, HOLD, BACK }
-    public enum Action { NONE, SAVE, OPEN, SETTINGS, AMAZON, CANCEL }
+    public enum Action { NONE, SAVE, WAIT, OPEN, SETTINGS, AMAZON, CANCEL }
 
     public static final int COLUMNS = 4;
     /** The row under the favorites. */
@@ -16,7 +16,8 @@ public final class Model {
 
     private List<App> apps = new ArrayList<>();
     private List<String> favorites = new ArrayList<>();
-    private boolean all, moving;
+    private List<String> saved = new ArrayList<>();  // also holds favorites that are not installed right now
+    private boolean all, moving, holding;
     private int focus, menuFocus, version;
     private List<String> menu = new ArrayList<>();
     private App opening;
@@ -43,7 +44,17 @@ public final class Model {
         return list;
     }
 
-    public void load(List<App> newApps, List<String> saved) {
+    /** The favorites in order, with the ones that are turned off or updating still in their places. */
+    public List<String> toSave() {
+        List<String> list = new ArrayList<>(favorites);
+        for (int i = 0; i < saved.size(); i++) {
+            if (Favorites.visible(saved.subList(i, i + 1), apps).isEmpty()) list.add(Math.min(i, list.size()), saved.get(i));
+        }
+        return list;
+    }
+
+    public void load(List<App> newApps, List<String> newSaved) {
+        if (!moving) saved = new ArrayList<>(newSaved);
         List<String> kept = Favorites.visible(moving ? favorites : saved, newApps);
         if (newApps.equals(apps) && kept.equals(favorites)) return;
         boolean first = apps.isEmpty();
@@ -83,6 +94,16 @@ public final class Model {
         boolean ours = now <= ignoreUntil;
         ignoreUntil = Long.MIN_VALUE;
         return !ours;
+    }
+
+    /** Nothing can be opened until release(): what is picked waits. */
+    public void hold() { holding = true; }
+    public boolean holding() { return holding; }
+
+    /** Returns whether something was picked and is waiting to open. */
+    public boolean release() {
+        holding = false;
+        return opening != null;
     }
 
     public void opened() {
@@ -130,7 +151,7 @@ public final class Model {
     private Action open(App app, Action action) {
         opening = app;
         version++;
-        return action;
+        return holding ? Action.WAIT : action;
     }
 
     private void openMenu() {

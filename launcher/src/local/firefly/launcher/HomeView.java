@@ -19,7 +19,6 @@ final class HomeView extends FrameLayout {
     private ScrollView scroll;
     private boolean page;  // which page `scroll` was for
     private int drawn = -1;
-    private boolean pressed;
 
     HomeView(Context context, Home home) {
         super(context);
@@ -58,9 +57,9 @@ final class HomeView extends FrameLayout {
             case KeyEvent.KEYCODE_BACK: if (down && event.getRepeatCount() == 0) home.key(Model.Key.BACK); return true;
             case KeyEvent.KEYCODE_DPAD_CENTER: case KeyEvent.KEYCODE_ENTER: case KeyEvent.KEYCODE_NUMPAD_ENTER: case KeyEvent.KEYCODE_BUTTON_A:
                 if (down && event.getRepeatCount() == 0) {
-                    pressed = true;
-                } else if (pressed && (!down || event.isLongPress() || event.getEventTime() - event.getDownTime() >= 500)) {
-                    pressed = false;
+                    home.pressed = true;
+                } else if (home.pressed && (!down || event.isLongPress() || event.getEventTime() - event.getDownTime() >= 500)) {
+                    home.pressed = false;
                     home.key(down ? Model.Key.HOLD : Model.Key.OK);
                 }
                 return true;

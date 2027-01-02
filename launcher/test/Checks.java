@@ -23,7 +23,7 @@ public class Checks {
     static Action press(Model m, Key... keys) { Action a = Action.NONE; for (Key k : keys) a = m.key(k); return a; }
 
     public static void main(String[] args) {
-        favorites(); moving(); holding(); allApps(); opening(); changes(); amazonHome();
+        favorites(); moving(); holding(); allApps(); opening(); changes(); amazonHome(); handover(); missing();
         System.out.println("all checks passed");
     }
 
@@ -131,5 +131,30 @@ public class Checks {
         check(m.pressedByViewer(2100));                      // only one is ignored
         m.openingAmazon(5000);
         check(m.pressedByViewer(8001));                      // it never came: a later press is real
+    }
+
+    static void handover() {
+        // For 5 seconds after Home nothing can open, so a pick waits; afterwards it opens at once.
+        Model m = model(3);
+        m.hold();
+        same(press(m, Key.OK), Action.WAIT); same(m.opening().label, "A");
+        check(m.release());                                  // time is up, and something was picked
+        m.opened();
+        same(press(m, Key.OK), Action.OPEN);                 // even if the overlay is still fading out
+        m.opened(); m.hold(); check(!m.release());
+        m.hold(); press(m, Key.DOWN, Key.RIGHT); same(press(m, Key.OK), Action.WAIT); same(m.opening().label, "Settings");
+    }
+
+    static void missing() {
+        // A favorite that is turned off or updating keeps its place, even if the others are rearranged.
+        Model m = new Model();
+        m.load(apps("a", "c", "d"), List.of("a", "b", "c"));
+        same(m.favorites(), List.of("a", "c"));
+        press(m, Key.HOLD, Key.OK, Key.RIGHT, Key.OK);
+        same(m.toSave(), List.of("c", "b", "a"));
+        m.load(apps("a", "b", "c", "d"), m.toSave());
+        same(m.favorites(), List.of("c", "b", "a"));
+        press(m, Key.RIGHT, Key.LEFT, Key.LEFT, Key.HOLD, Key.DOWN, Key.OK);   // Hide really removes
+        same(m.toSave(), List.of("b", "a"));
     }
 }
