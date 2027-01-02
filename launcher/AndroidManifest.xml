@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.firefly.launcher"
+    android:versionCode="1" android:versionName="1.0">
+    <!-- Lets the grid cover Amazon's home screen in the 5 seconds when Android will not open an app. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <application android:label="@string/app_name" android:icon="@drawable/banner" android:banner="@drawable/banner"
+        android:theme="@style/Home" android:allowBackup="false">
+        <!-- Not a HOME app on purpose: it must never compete with Amazon's to be the default. -->
+        <activity android:name=".HomeActivity" android:exported="true" android:launchMode="singleTask"
+            android:screenOrientation="landscape"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|uiMode">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+        <receiver android:name=".HomeReceiver" android:exported="true">
+            <intent-filter><action android:name="com.amazon.tv.launcher.HOME_PRESSED" /></intent-filter>
+        </receiver>
+    </application>
+</manifest>

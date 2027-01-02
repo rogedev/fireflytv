@@ -5,3 +5,7 @@ firefly-state.tmp
 *.app/
 __pycache__/
 .DS_Store
+
+# The launcher and its signing key
+launcher/launcher.apk
+launcher/*.p12
